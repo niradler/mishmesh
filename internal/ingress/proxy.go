@@ -114,6 +114,24 @@ func newUpstreamTransport(responseTimeout time.Duration) *http.Transport {
 	}
 }
 
+type responseBuffer [32 * 1024]byte
+
+type responseBufferPool struct {
+	buffers sync.Pool
+}
+
+func (p *responseBufferPool) Get() []byte {
+	if buffer, ok := p.buffers.Get().(*responseBuffer); ok {
+		return buffer[:]
+	}
+	return new(responseBuffer)[:]
+}
+
+func (p *responseBufferPool) Put(buf []byte) {
+	clear(buf)
+	p.buffers.Put((*responseBuffer)(buf))
+}
+
 func (i *Ingress) newProxy(responseTimeout time.Duration) *httputil.ReverseProxy {
 	if responseTimeout <= 0 {
 		responseTimeout = defaultUpstreamResponseTimeout
@@ -127,6 +145,7 @@ func (i *Ingress) newProxy(responseTimeout time.Duration) *httputil.ReverseProxy
 		Rewrite:        i.rewriteRequest,
 		ModifyResponse: i.modifyResponse,
 		ErrorHandler:   i.proxyError,
+		BufferPool:     &responseBufferPool{},
 		ErrorLog:       slog.NewLogLogger(i.log.Handler(), slog.LevelDebug),
 	}
 }
