@@ -168,7 +168,6 @@ func (d *composeDriver) Start(ctx context.Context) error {
 	if len(containers) == 0 {
 		argv = append(argv, d.spec.Services...)
 	} else {
-		// Target only absent selections. Reconciling surviving services could scale down replicas.
 		if err := d.selector.startAll(ctx, containers); err != nil {
 			return err
 		}
