@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.16
+
+- Recover missing Compose services on wake even when replicas of another service are still running. List required dependencies explicitly for partial recovery.
+- Preview named tunnels with `mishmesh-agent validate web db --config agent.yml`. Unknown names now fail offline validation.
+- Reuse cleared HTTP response buffers to reduce allocations in the ingress proxy.
+- Update Go to 1.27.5, refresh Go dependencies and React Router, and fix native Vite configuration loading.
+
 ## v0.1.15
 
 - Generate OpenAPI 3.1 from the registered API routes, serve it at `/api/v1/openapi.json`, and check the committed specification for drift.
