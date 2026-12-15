@@ -113,7 +113,7 @@ func usage(w io.Writer) {
   mishmesh-agent login [--server url] [--org id] [--device] [--no-browser]
   mishmesh-agent logout
   mishmesh-agent status
-  mishmesh-agent validate [--config path]
+  mishmesh-agent validate [name ...] [--config path]
   mishmesh-agent http <port|host:port> [--subdomain x] [--reserved] [--target-https] [--insecure]
   mishmesh-agent tcp  <port|host:port> [--port N] [--reserved]
   mishmesh-agent udp  <port|host:port> [--port N] [--reserved]

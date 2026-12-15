@@ -156,7 +156,8 @@ tunnels:
 ```
 
 - Tunnel keys: `proto` (`http`, `tcp`, `tls`, `udp`), `addr`, `subdomain`, `domain`, `port`, `reserved`, `private`, `target_https`, `insecure`, `policy` (see [Endpoint policy](#endpoint-policy)).
-- `${VAR}` and `${VAR:-default}` are expanded. Unknown keys and invalid tunnels are reported with line numbers. Check a file without connecting with `mishmesh-agent validate --config path`.
+- `${VAR}` and `${VAR:-default}` are expanded. Unknown keys and invalid tunnels are reported with line numbers.
+- Run `mishmesh-agent validate --config path` to check the whole file offline. To preview the tunnels that `start web db` would select, run `mishmesh-agent validate web db --config path`. It still checks the whole file and fails if a requested name is missing. Validation allows unset environment variables and does not check credentials or connectivity.
 - `tunnels:` is optional. A config with only `gateway`, `token` and `allow` starts a reach-in-only agent.
 - `gateway_headers` adds headers to the connect request, for example a Cloudflare Access service token when the gateway sits behind an access proxy. The agent sets `Authorization`, `X-Mishmesh-User`, `Host`, `Upgrade`, `Connection` and the `Sec-WebSocket-*` headers itself, so those names are rejected.
 

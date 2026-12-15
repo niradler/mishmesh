@@ -106,7 +106,8 @@ func startCmd(args []string) error {
 func validateCmd(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("validate", flag.ContinueOnError)
 	configPath := fs.String("config", "", "config file")
-	if _, err := parseInterspersed(fs, args); err != nil {
+	names, err := parseInterspersed(fs, args)
+	if err != nil {
 		return err
 	}
 	path, err := resolveConfigPath(*configPath)
@@ -117,7 +118,19 @@ func validateCmd(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%s: ok, %d tunnels: %v\n", path, len(file.Tunnels), file.TunnelNames())
+	tunnels, err := file.SelectTunnels(names)
+	if err != nil {
+		return err
+	}
+	selected := make([]string, len(tunnels))
+	for i, tunnel := range tunnels {
+		selected[i] = tunnel.Name
+	}
+	label := "tunnels"
+	if len(selected) == 1 {
+		label = "tunnel"
+	}
+	fmt.Fprintf(out, "%s: ok, %d %s: %v\n", path, len(selected), label, selected)
 	return nil
 }
 

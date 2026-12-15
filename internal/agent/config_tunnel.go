@@ -211,25 +211,33 @@ func (c *FileConfig) TunnelNames() []string {
 	return names
 }
 
-func (c *FileConfig) Specs(selected []string) ([]EndpointSpec, error) {
+func (c *FileConfig) SelectTunnels(selected []string) ([]NamedTunnel, error) {
+	if len(selected) == 0 {
+		return c.Tunnels, nil
+	}
 	byName := make(map[string]NamedTunnel, len(c.Tunnels))
 	for _, t := range c.Tunnels {
 		byName[t.Name] = t
 	}
-	tunnels := c.Tunnels
-	if len(selected) > 0 {
-		tunnels = tunnels[:0:0]
-		seen := make(map[string]bool)
-		for _, name := range selected {
-			t, ok := byName[name]
-			if !ok {
-				return nil, fmt.Errorf("unknown tunnel %q (configured: %s)", name, strings.Join(c.TunnelNames(), ", "))
-			}
-			if !seen[name] {
-				seen[name] = true
-				tunnels = append(tunnels, t)
-			}
+	var tunnels []NamedTunnel
+	seen := make(map[string]bool)
+	for _, name := range selected {
+		t, ok := byName[name]
+		if !ok {
+			return nil, fmt.Errorf("unknown tunnel %q (configured: %s)", name, strings.Join(c.TunnelNames(), ", "))
 		}
+		if !seen[name] {
+			seen[name] = true
+			tunnels = append(tunnels, t)
+		}
+	}
+	return tunnels, nil
+}
+
+func (c *FileConfig) Specs(selected []string) ([]EndpointSpec, error) {
+	tunnels, err := c.SelectTunnels(selected)
+	if err != nil {
+		return nil, err
 	}
 	specs := make([]EndpointSpec, 0, len(tunnels))
 	for _, t := range tunnels {
