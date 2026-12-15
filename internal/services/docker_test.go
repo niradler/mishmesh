@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -542,5 +543,60 @@ func TestDockerClientUnixSocketHostRejectsMissingSocket(t *testing.T) {
 	defer cancel()
 	if _, err := client.listContainers(ctx, nil); err == nil {
 		t.Fatal("expected dial error")
+	}
+}
+func TestComposeDriverMissingSelectedService(t *testing.T) {
+	engine := newFakeEngine(t,
+		&fakeContainer{ID: "1", Name: "p-web-1", State: "running", Labels: composeLabels("p", "web")},
+		&fakeContainer{ID: "2", Name: "p-web-2", State: "running", Labels: composeLabels("p", "web")},
+	)
+	ctx := context.Background()
+	driver := newComposeDriver(engine.client(), ComposeSpec{Project: "p", Bin: "docker", Services: []string{"web", "db"}})
+	if state, err := driver.State(ctx); err != nil || state != Partial {
+		t.Fatalf("state = %v, %v", state, err)
+	}
+	if err := driver.Start(ctx); err == nil || !strings.Contains(err.Error(), "no file configured") {
+		t.Fatalf("missing file: %v", err)
+	}
+	driver.spec.File = "c.yaml"
+	var got []string
+	driver.run = func(_ context.Context, argv []string, _ string, _ map[string]string) (string, error) {
+		got = argv
+		return "", context.DeadlineExceeded
+	}
+	if err := driver.Start(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("compose error: %v", err)
+	}
+	want := []string{"docker", "compose", "-f", "c.yaml", "-p", "p", "up", "-d", "--no-recreate", "--no-deps", "--", "db"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("argv = %v, want %v", got, want)
+	}
+}
+
+func TestComposeDriverRestoresMissingServiceOnce(t *testing.T) {
+	engine := newFakeEngine(t, &fakeContainer{ID: "1", Name: "p-db-1", State: "exited", Labels: composeLabels("p", "db")})
+	driver := newComposeDriver(engine.client(), ComposeSpec{Project: "p", Bin: "docker", File: "c.yaml", Services: []string{"web", "db"}})
+	calls := 0
+	driver.run = func(_ context.Context, argv []string, _ string, _ map[string]string) (string, error) {
+		calls++
+		if engine.stateOf("1") != "running" || argv[len(argv)-1] != "web" {
+			t.Fatalf("db must start before web: %v", argv)
+		}
+		engine.mu.Lock()
+		defer engine.mu.Unlock()
+		engine.containers = append(engine.containers, &fakeContainer{ID: "2", Name: "p-web-1", State: "running", Labels: composeLabels("p", "web")})
+		return "", nil
+	}
+	ctx := context.Background()
+	for range 2 {
+		if err := driver.Start(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if state, err := driver.State(ctx); err != nil || state != Running {
+			t.Fatalf("state = %v, %v", state, err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("compose calls = %d", calls)
 	}
 }

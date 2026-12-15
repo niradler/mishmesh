@@ -20,13 +20,17 @@ type containerSelector struct {
 	expected int
 }
 
-func (s containerSelector) list(ctx context.Context) ([]dockerContainer, error) {
+func (s containerSelector) list(ctx context.Context) ([]dockerContainer, []int, error) {
 	seen := make(map[string]struct{})
 	var all []dockerContainer
-	for _, filter := range s.filters {
+	var missing []int
+	for i, filter := range s.filters {
 		found, err := s.client.listContainers(ctx, filter)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if len(found) == 0 {
+			missing = append(missing, i)
 		}
 		for _, c := range found {
 			if _, dup := seen[c.ID]; dup {
@@ -36,11 +40,11 @@ func (s containerSelector) list(ctx context.Context) ([]dockerContainer, error) 
 			all = append(all, c)
 		}
 	}
-	return all, nil
+	return all, missing, nil
 }
 
 func (s containerSelector) state(ctx context.Context) (State, error) {
-	containers, err := s.list(ctx)
+	containers, missing, err := s.list(ctx)
 	if err != nil {
 		return Unknown, err
 	}
@@ -53,7 +57,7 @@ func (s containerSelector) state(ctx context.Context) (State, error) {
 	switch {
 	case running == 0:
 		return Stopped, nil
-	case running == len(containers) && len(containers) >= s.expected:
+	case len(missing) == 0 && running == len(containers) && len(containers) >= s.expected:
 		return Running, nil
 	default:
 		return Partial, nil
@@ -74,7 +78,7 @@ func (s containerSelector) startAll(ctx context.Context, containers []dockerCont
 }
 
 func (s containerSelector) stopAll(ctx context.Context) error {
-	containers, err := s.list(ctx)
+	containers, _, err := s.list(ctx)
 	if err != nil {
 		return err
 	}
@@ -110,7 +114,7 @@ func newDockerDriver(client *dockerClient, spec DockerSpec) *dockerDriver {
 }
 
 func (d *dockerDriver) Start(ctx context.Context) error {
-	containers, err := d.selector.list(ctx)
+	containers, _, err := d.selector.list(ctx)
 	if err != nil {
 		return err
 	}
@@ -150,18 +154,28 @@ func newComposeDriver(client *dockerClient, spec ComposeSpec) *composeDriver {
 }
 
 func (d *composeDriver) Start(ctx context.Context) error {
-	containers, err := d.selector.list(ctx)
+	containers, missing, err := d.selector.list(ctx)
 	if err != nil {
 		return err
 	}
-	if len(containers) > 0 {
+	if len(missing) == 0 {
 		return d.selector.startAll(ctx, containers)
 	}
 	if d.spec.File == "" {
-		return fmt.Errorf("no containers for compose project %q and no file configured to create them", d.spec.Project)
+		return fmt.Errorf("missing containers for compose project %q and no file configured to create them", d.spec.Project)
 	}
 	argv := []string{d.spec.Bin, "compose", "-f", d.spec.File, "-p", d.spec.Project, "up", "-d"}
-	argv = append(argv, d.spec.Services...)
+	if len(containers) == 0 {
+		argv = append(argv, d.spec.Services...)
+	} else {
+		if err := d.selector.startAll(ctx, containers); err != nil {
+			return err
+		}
+		argv = append(argv, "--no-recreate", "--no-deps", "--")
+		for _, i := range missing {
+			argv = append(argv, d.spec.Services[i])
+		}
+	}
 	if _, err := d.run(ctx, argv, "", nil); err != nil {
 		return fmt.Errorf("compose up: %w", err)
 	}

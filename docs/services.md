@@ -26,6 +26,8 @@ Services are stored per organization and use typed Docker, Compose or Command co
 
 Sensitive configuration is redacted for every reader, including owners. An unchanged `<redacted>` placeholder preserves the old sensitive value. Review process environment and inherited credentials before enabling host execution.
 
+For partial recovery, set both `file` and `services` (for example `["web", "db"]`). A running replica cannot stand in for another missing service. When some selections survive, Mishmesh starts existing containers and runs `compose up -d --no-recreate --no-deps` for the missing selections only. Include required dependencies in the list. Without a file, missing selections fail startup. With an empty service list, Mishmesh sees only existing project labels and uses the file only when no containers match. Compose must have access to the stack configuration and a pullable or buildable image.
+
 ## Readiness and Requires
 
 `ready` is empty, `{"tcp":"host:port"}` or `{"http":{"url":"http(s)://host/path","status":200}}`. TCP connections must remain usable through the readiness hold; HTTP checks require the configured status and do not follow redirects. Checks and service startup are bounded by `start_timeout_seconds` (0 defaults to120seconds, maximum604800). The periodic refresh also runs the readiness check on services whose runtime reports running; a failing check marks the service `unhealthy` with the probe error rather than `running`.
